@@ -1,0 +1,47 @@
+name: WAMsgFix 1.0.1
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/build101.yml']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    env:
+      GH_REPO: 551UK/WAMsgFix
+      GH_TOKEN: ${{ github.token }}
+      SDK: /tmp/sdks/iPhoneOS14.5.sdk
+    steps:
+      - name: Prepare clang and SDK
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/tarball/62ca5b8147086dcb9b2a70f810acc90bd2ea946b | tar xz --strip-components=1
+          if ! command -v ld64.lld-18; then
+            sudo apt-get update -qq
+            sudo apt-get install -y lld-18
+          fi
+          git clone -q --filter=blob:none --no-checkout https://github.com/theos/sdks.git "/tmp/sdks"
+          git -C "/tmp/sdks" checkout 0222fd5413cf4b9af096f37b4621afa2688572f7 -- iPhoneOS14.5.sdk
+      - name: Build and check both installers
+        run: |
+          set -euo pipefail
+          sh build.sh
+          for kind in rootful rootless; do
+            file=WAMsgFix_1.0.1_$kind.deb
+            arch=iphoneos-arm
+            base=$kind
+            if [ "$kind" = rootless ]; then arch=iphoneos-arm64; base=$kind/var/jb; fi
+            test "$(dpkg-deb -f "$file" Version)" = 1.0.1
+            test "$(dpkg-deb -f "$file" Architecture)" = "$arch"
+            dpkg-deb -x "$file" "$kind"
+            lib=$base/Library/MobileSubstrate/DynamicLibraries/WAMsgFix
+            cmp WAMsgFix.dylib "$lib.dylib"
+            grep -q net.whatsapp.WhatsApp "$lib.plist"
+          done
+      - name: Publish and verify downloads
+        run: |
+          set -euo pipefail
+          gh release create v1.0.1 WAMsgFix_1.0.1_*.deb --target 62ca5b8147086dcb9b2a70f810acc90bd2ea946b --title 'WAMsgFix 1.0.1' --notes "" --latest
+          gh release download v1.0.1 --dir downloaded
+          for file in WAMsgFix_1.0.1_*.deb; do cmp "$file" "downloaded/$file"; done
