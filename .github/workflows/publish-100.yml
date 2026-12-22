@@ -1,0 +1,34 @@
+name: Publish WAMsgFix 1.0.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-100.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: 551UK/WAMsgFix
+    steps:
+      - name: Validate packages and verify release downloads
+        run: |
+          set -euo pipefail
+          sha=4775de89e183c85749f7f8d5b048bae11c1fac15
+          gh api "repos/$GH_REPO/tarball/$sha" | tar xz --strip-components=1
+          files=(WAMsgFix_1.0.0_rootful.deb WAMsgFix_1.0.0_rootless.deb)
+          test "$(git hash-object WAMsgFix_1.0.0_rootful.deb)" = 9084a7918792fe4b030120a88d3c87ba848b6b78
+          test "$(git hash-object WAMsgFix_1.0.0_rootless.deb)" = cc5725bf1aed631a09e8b9f49b0d5dc51d52fa4a
+          for file in "${files[@]}"; do
+            test "$(dpkg-deb -f "$file" Package)" = uk.551.wamsgfix
+            test "$(dpkg-deb -f "$file" Version)" = 1.0.0
+            dpkg-deb -x "$file" "$file.dir"
+          done
+          test "$(dpkg-deb -f "${files[0]}" Architecture)" = iphoneos-arm
+          test "$(dpkg-deb -f "${files[1]}" Architecture)" = iphoneos-arm64
+          lib=Library/MobileSubstrate/DynamicLibraries/WAMsgFix.dylib
+          cmp "${files[0]}.dir/$lib" "${files[1]}.dir/var/jb/$lib"
+          gh release create v1.0.0 "${files[@]}" --target "$sha" --title "WAMsgFix 1.0.0" --notes "" --latest
+          gh release download v1.0.0 --dir downloaded
+          for file in "${files[@]}"; do cmp "$file" "downloaded/$file"; done
