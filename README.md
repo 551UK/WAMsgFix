@@ -2,7 +2,9 @@
 
 WAMsgFix fixes outgoing messages getting stuck on one grey tick in WhatsApp Messenger 25.1.80 (build 686433971). I traced the issue to the version of the reporting token WhatsApp attaches to outgoing messages.
 
-Around 9 December 2026, WhatsApp started acknowledging my messages without reporting an error, but they never reached the other phone. Incoming messages and WhatsApp Web still worked. Updating WhatsApp restored delivery, and downgrading to 25.1.80 brought the problem straight back.
+Around the 9th of december, my whatsapp messages started getting stuck on one tick. I could still receive messages and send them through whatsapp web without any issues. Updating whatsapp fixed it straight away, but as soon as i downgraded back to 25.1.80, the issue returned.
+
+I also tested this exact version of whatsapp on rootless and had the same issue. it's the whatsapp version that matters here, the ios version makes no difference.
 
 Both 25.1.80 and 26.46.74 read the token version from a setting WhatsApp can update remotely, `rt_sender_reporting_token_version` (key `8860`). If WhatsApp hasn’t supplied a value, 25.1.80 falls back to version 1.
 
