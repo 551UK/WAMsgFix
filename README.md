@@ -14,4 +14,4 @@ WAMsgFix hooks `integerForKey:defaultValue:` on `WAABProperties`, the method Wha
 
 The tweak leaves the message itself and WhatsApp’s delivery receipts alone. It only affects new sends, so it won’t automatically retry anything that was already stuck.
 
-I’ve tested this on WhatsApp Messenger 25.1.80. [Download the rootful (iOS 12+) or rootless (iOS 15+) package](https://github.com/551UK/WAMsgFix/releases/latest), install it, then fully close and reopen WhatsApp. You’ll need to resend any messages already stuck on one tick.
+I’ve tested this on WhatsApp Messenger 25.1.80. Install it, then fully close and reopen WhatsApp. You’ll need to resend any messages already stuck on one tick.
