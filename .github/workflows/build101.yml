@@ -5,6 +5,7 @@ on:
     paths: ['.github/workflows/build101.yml']
 permissions:
   contents: write
+  actions: write
 jobs:
   release:
     runs-on: ubuntu-24.04
@@ -13,6 +14,11 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       SDK: /tmp/sdks/iPhoneOS14.5.sdk
     steps:
+      - name: Stop redundant SDK fetches
+        run: |
+          for id in 51175701515 51175189593; do
+            gh run cancel "$id" || true
+          done
       - name: Prepare clang and SDK
         run: |
           set -euo pipefail
@@ -26,13 +32,8 @@ jobs:
       - name: Fetch only the target SDK
         run: |
           set -euo pipefail
-          git init -q /tmp/sdks
-          cd /tmp/sdks
-          git remote add origin https://github.com/theos/sdks.git
-          git config remote.origin.promisor true
-          git config remote.origin.partialclonefilter blob:none
-          git fetch --depth 1 --filter=blob:none origin 0222fd5413cf4b9af096f37b4621afa2688572f7
-          git checkout FETCH_HEAD -- iPhoneOS14.5.sdk
+          mkdir /tmp/sdks
+          curl -fsSL --retry 2 --max-time 120 https://codeload.github.com/theos/sdks/tar.gz/0222fd5413cf4b9af096f37b4621afa2688572f7 | tar xz --strip-components=1 -C /tmp/sdks --wildcards '*/iPhoneOS14.5.sdk/*'
       - name: Build and check both installers
         run: |
           set -euo pipefail
