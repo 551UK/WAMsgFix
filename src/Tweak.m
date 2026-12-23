@@ -27,7 +27,7 @@ static void install(unsigned attempt) {
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC),
                            dispatch_get_main_queue(), ^{ install(attempt + 1); });
         } else {
-            NSLog(@"[WAMsgFix] not installed: method unavailable after %d attempts in %@", MaxAttempts, NSBundle.mainBundle.bundleIdentifier);
+            NSLog(@"[WAMsgFix] not installed: method unavailable");
         }
         return;
     }
@@ -40,7 +40,7 @@ static void install(unsigned attempt) {
     if (!current || current==(IMP)integerForKey) return;
     original=(long(*)(id,SEL,id,long))current;
     class_replaceMethod(cls,sel,(IMP)integerForKey,types);
-    NSLog(@"[WAMsgFix] installed in %@ on attempt %u", NSBundle.mainBundle.bundleIdentifier, attempt + 1);
+    NSLog(@"[WAMsgFix] installed");
 }
 __attribute__((constructor)) static void start(void) {
     @autoreleasepool {
