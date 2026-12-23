@@ -12,4 +12,6 @@ In 26.46.74, `shouldValidateReportTokenWithMessageType:version:` checks both the
 
 I went with version 2 because it was the lowest version that worked without removing the token. WAMsgFix hooks `integerForKey:defaultValue:` on `WAABProperties` and only changes the result for key `8860` if it’s below 2. In that case it returns 2. It leaves higher values, message content and delivery receipts alone.
 
+Version 1.0.4 extends the same fix to six WhatsApp extensions, including ShareExtension and ServiceExtension, following [MasterShivnath007’s file and media tests](https://github.com/MasterShivnath007/WAMsgFix#tested-config). Each process first tries to install the hook after 200 ms. If the method isn’t available yet, it retries every 500 ms for up to 30 attempts in total. Retries stop as soon as the hook is installed.
+
 **After installing WAMsgFix, fully close and reopen WhatsApp. You’ll need to resend any messages already stuck on one tick.**

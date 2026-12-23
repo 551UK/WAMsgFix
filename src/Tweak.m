@@ -1,4 +1,4 @@
-// WAMsgFix 1.0.1 - ordinary messages stuck on one tick, WhatsApp Messenger 25.1.80
+// WAMsgFix 1.0.4 - ordinary messages stuck on one tick, WhatsApp Messenger 25.1.80
 //
 // WhatsApp attaches a reporting token to texts, photos, videos and voice notes.
 // AB property 8860 (rt_sender_reporting_token_version, default 1) sets its version.
@@ -7,7 +7,7 @@
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
 
-enum { MinimumVersion=2 };
+enum { MinimumVersion=2, MaxAttempts=30 };
 static long (*original)(id,SEL,id,long);
 static long integerForKey(id self,SEL _cmd,id key,long fallback) {
     long value=original(self,_cmd,key,fallback);
@@ -22,13 +22,12 @@ static void install(unsigned attempt) {
     SEL sel=sel_registerName("integerForKey:defaultValue:");
     Method method=cls?class_getInstanceMethod(cls,sel):NULL;
     if (!method) {
-        // Target elapsed times from launch: 200, 400, 600, 1000 ms.
-        static const int delays[] = {200, 200, 400};
-        if (attempt < sizeof(delays) / sizeof(delays[0])) {
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, delays[attempt] * NSEC_PER_MSEC),
+        // First attempt at 200 ms, last at 14.7 s if the method loads late.
+        if (attempt + 1 < MaxAttempts) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC),
                            dispatch_get_main_queue(), ^{ install(attempt + 1); });
         } else {
-            NSLog(@"[WAMsgFix] not installed: method unavailable after four attempts");
+            NSLog(@"[WAMsgFix] not installed: method unavailable after %d attempts in %@", MaxAttempts, NSBundle.mainBundle.bundleIdentifier);
         }
         return;
     }
@@ -41,11 +40,21 @@ static void install(unsigned attempt) {
     if (!current || current==(IMP)integerForKey) return;
     original=(long(*)(id,SEL,id,long))current;
     class_replaceMethod(cls,sel,(IMP)integerForKey,types);
-    NSLog(@"[WAMsgFix] installed");
+    NSLog(@"[WAMsgFix] installed in %@ on attempt %u", NSBundle.mainBundle.bundleIdentifier, attempt + 1);
 }
 __attribute__((constructor)) static void start(void) {
     @autoreleasepool {
-        if (![NSBundle.mainBundle.bundleIdentifier isEqualToString:@"net.whatsapp.WhatsApp"]) return;
+        NSString *bundle = NSBundle.mainBundle.bundleIdentifier;
+        NSArray *supported = @[
+            @"net.whatsapp.WhatsApp",
+            @"net.whatsapp.WhatsApp.ServiceExtension",
+            @"net.whatsapp.WhatsApp.NotificationExtension",
+            @"net.whatsapp.WhatsApp.Intents",
+            @"net.whatsapp.WhatsApp.ShareExtension",
+            @"net.whatsapp.WhatsApp.WidgetExtension",
+            @"net.whatsapp.WhatsApp.BroadcastUploadExtension"
+        ];
+        if (!bundle || ![supported containsObject:bundle]) return;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,200*NSEC_PER_MSEC),dispatch_get_main_queue(),^{ install(0); });
     }
 }
