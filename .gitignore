@@ -1,4 +1,3 @@
 *.o
 *.dylib
-Tweak.o
 .DS_Store
