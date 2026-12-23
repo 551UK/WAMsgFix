@@ -1,0 +1,23 @@
+name: Retire 1.0.6
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/remove106.yml']
+permissions:
+  contents: write
+jobs:
+  cleanup:
+    runs-on: ubuntu-24.04
+    env:
+      GH_REPO: 551UK/WAMsgFix
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: |
+          set -eu
+          gh release download v1.0.7
+          for variant in rootful rootless; do
+            test "$(dpkg-deb -f WAMsgFix_1.0.7_$variant.deb Version)" = 1.0.7
+          done
+          gh api repos/$GH_REPO/releases/tags/v1.0.6 | jq -e '.id==494755590 and ([.assets[].id]|sort)==[928639694,928639710]'
+          gh release delete v1.0.6 --cleanup-tag --yes
+          gh api repos/$GH_REPO/tags | jq -e 'map(.name) | contains(["v1.0.7"]) and (index("v1.0.6")==null)'
