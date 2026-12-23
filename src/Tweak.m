@@ -1,4 +1,4 @@
-// WAMsgFix 1.0.6 - ordinary messages stuck on one tick, WhatsApp Messenger 25.1.80
+// WAMsgFix 1.0.7 - ordinary messages stuck on one tick, WhatsApp Messenger 25.1.80
 //
 // WhatsApp attaches a reporting token to texts, photos, videos and voice notes.
 // AB property 8860 (rt_sender_reporting_token_version, default 1) sets its version.
@@ -37,7 +37,7 @@ static BOOL active(void) {
     return [app respondsToSelector:@selector(applicationState)] &&
            [(id<WMFService>)app applicationState] == 0;
 }
-static void refresh(id service) {
+static void refresh(id service, BOOL wakeQueue) {
     @try {
         if (matches(class_getInstanceMethod(object_getClass(service), @selector(xmppConnection)), "@16@0:8")) {
             id conn = [(id<WMFService>)service xmppConnection];
@@ -45,6 +45,7 @@ static void refresh(id service) {
                 [(id<WMFService>)conn checkConnection];
         }
     } @catch (NSException *exception) {}
+    if (!wakeQueue) return;
     @try {
         if (matches(class_getInstanceMethod(object_getClass(service), @selector(bumpAllSendQueues)), "v16@0:8"))
             [(id<WMFService>)service bumpAllSendQueues];
@@ -59,6 +60,7 @@ enum { NudgeCount = sizeof(nudgeGaps) / sizeof(nudgeGaps[0]) };
     @public
     NSTimeInterval due;
     unsigned nudges;
+    NSTimeInterval recheck;
 }
 @end
 @implementation WMFPending
@@ -68,36 +70,88 @@ enum { NudgeCount = sizeof(nudgeGaps) / sizeof(nudgeGaps[0]) };
     __weak id _service;
     NSMapTable<id, WMFPending *> *_pending;
     NSTimer *_timer;
+    NSTimeInterval _nextResume, _nextQueueCheck;
+    BOOL _resume;
 }
 - (instancetype)initWithService:(id)service;
 - (void)evaluate;
 - (void)update:(id)task queued:(BOOL)queued;
 @end
+// Only a real background transition qualifies. Temporary interruptions
+// (Control Centre, permission sheets) still resume normal timer processing.
+static BOOL backgrounded;
+static NSTimeInterval recentReturn = -DBL_MAX;
+static NSHashTable<WMFSendMonitor *> *monitors;
 @implementation WMFSendMonitor
++ (void)observeLifecycle {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        monitors = [NSHashTable weakObjectsHashTable];
+        NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+        [center addObserver:self selector:@selector(background:)
+                       name:@"UIApplicationDidEnterBackgroundNotification" object:nil];
+        [center addObserver:self selector:@selector(wake:)
+                       name:@"UIApplicationDidBecomeActiveNotification" object:nil];
+    });
+}
++ (void)background:(NSNotification *)note {
+    backgrounded = YES;
+    for (WMFSendMonitor *m in monitors.allObjects) {
+        [m->_timer invalidate];
+        m->_timer = nil;
+    }
+}
++ (void)wake:(NSNotification *)note {
+    BOOL returned = backgrounded;
+    backgrounded = NO;
+    if (returned) recentReturn = NSProcessInfo.processInfo.systemUptime;
+    for (WMFSendMonitor *m in monitors.allObjects) {
+        m->_resume = returned;
+        [m evaluate];
+    }
+}
 - (instancetype)initWithService:(id)service {
     if ((self = [super init])) {
         _service = service;
         _pending = [NSMapTable mapTableWithKeyOptions:NSPointerFunctionsWeakMemory |
                     NSPointerFunctionsObjectPointerPersonality valueOptions:NSPointerFunctionsStrongMemory];
-        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(wake:)
-            name:@"UIApplicationDidBecomeActiveNotification" object:nil];
+        [monitors addObject:self];
+        // A first send may be the first time we see the service after returning.
+        _resume = NSProcessInfo.processInfo.systemUptime - recentReturn <= 5;
     }
     return self;
 }
-- (void)wake:(NSNotification *)note { [self evaluate]; }
 - (void)evaluate {
     [_timer invalidate];
     _timer = nil;
     id service = _service;
-    if (!service) return;
+    if (!service || backgrounded || !active()) return;
     NSTimeInterval now = NSProcessInfo.processInfo.systemUptime, next = DBL_MAX;
-    BOOL foreground = active(), nudge = NO;
+    BOOL resume = _resume && now >= _nextResume;
+    _resume = NO;
+    if (resume) _nextResume = now + 10;
+    BOOL nudge = NO;
     for (id item in _pending) {
         WMFPending *state = [_pending objectForKey:item];
-        if (!state || state->nudges >= NudgeCount) continue;
+        if (!state) continue;
+        if (resume) {
+            nudge = YES;
+            state->recheck = now + 2;
+        }
+        if (state->recheck > 0) {
+            if (state->recheck <= now) {
+                state->recheck = 0;
+                nudge = YES;
+            } else {
+                next = MIN(next, state->recheck);
+            }
+        }
+        if (state->nudges >= NudgeCount) continue;
         if (state->due <= now) {
-            // Overdue in the background: wait for didBecomeActive.
-            if (!foreground) continue;
+            if (now < _nextQueueCheck && !nudge) {
+                next = MIN(next, _nextQueueCheck);
+                continue;
+            }
             nudge = YES;
             if (++state->nudges >= NudgeCount) continue;
             state->due = now + nudgeGaps[state->nudges];
@@ -112,7 +166,8 @@ enum { NudgeCount = sizeof(nudgeGaps) / sizeof(nudgeGaps[0]) };
         [[NSRunLoop mainRunLoop] addTimer:_timer forMode:NSRunLoopCommonModes];
     }
     // One refresh covers every message that is due.
-    if (nudge) refresh(service);
+    if (nudge) _nextQueueCheck = now + 2;
+    if (resume || nudge) refresh(service, nudge);
 }
 - (void)update:(id)task queued:(BOOL)queued {
     if (queued) {
@@ -173,6 +228,7 @@ static BOOL installToken(void) {
     return YES;
 }
 static BOOL installMonitor(void) {
+    [WMFSendMonitor observeLifecycle];
     Class cls = objc_getClass("WAMessagingService");
     if (!cls) return NO;
     SEL selectors[] = {sel_registerName("enqueueSendTask:"), sel_registerName("completeSendTask:sendSuccess:"),
