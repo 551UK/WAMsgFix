@@ -12,7 +12,7 @@ In 26.46.74, `shouldValidateReportTokenWithMessageType:version:` checks both the
 
 I went with version 2 because it was the lowest version that worked without removing the token. WAMsgFix hooks `integerForKey:defaultValue:` on `WAABProperties` and only changes the result for key `8860` if it’s below 2. In that case it returns 2. It leaves higher values, message content and delivery receipts alone.
 
-Version 1.0.4 extends the same fix to six WhatsApp extensions, including ShareExtension and ServiceExtension, following [MasterShivnath007’s file and media tests](https://github.com/MasterShivnath007/WAMsgFix#tested-config). Each process tries to install the hook as soon as it loads. If the method isn’t available yet, it retries with increasing delays for about 15 seconds.
+Version 1.0.4 extends the same fix to six WhatsApp extensions, including ShareExtension and ServiceExtension. Each process tries to install the hook as soon as it loads. If the method isn’t available yet, it retries with increasing delays for about 15 seconds.
 
 In WhatsApp itself, if a message is still waiting to send while the app is open, WAMsgFix asks WhatsApp to check its connection and send queues after about 5, 20, 60 and 180 seconds. It doesn’t create or resend messages itself.
 
