@@ -1,4 +1,4 @@
-// WAMsgFix 1.0.5 - ordinary messages stuck on one tick, WhatsApp Messenger 25.1.80
+// WAMsgFix 1.0.6 - ordinary messages stuck on one tick, WhatsApp Messenger 25.1.80
 //
 // WhatsApp attaches a reporting token to texts, photos, videos and voice notes.
 // AB property 8860 (rt_sender_reporting_token_version, default 1) sets its version.
@@ -51,12 +51,23 @@ static void refresh(id service) {
     } @catch (NSException *exception) {}
 }
 
-static const NSTimeInterval stallSeconds = 5;
+// Seconds before each nudge: 5, 20, 60 and 180 s after a send is first queued.
+static const NSTimeInterval nudgeGaps[] = {5, 15, 40, 120};
+enum { NudgeCount = sizeof(nudgeGaps) / sizeof(nudgeGaps[0]) };
+
+@interface WMFPending : NSObject {
+    @public
+    NSTimeInterval due;
+    unsigned nudges;
+}
+@end
+@implementation WMFPending
+@end
+
 @interface WMFSendMonitor : NSObject {
     __weak id _service;
-    NSMapTable<id, NSNumber *> *_pending;
+    NSMapTable<id, WMFPending *> *_pending;
     NSTimer *_timer;
-    BOOL _checked;
 }
 - (instancetype)initWithService:(id)service;
 - (void)evaluate;
@@ -77,31 +88,38 @@ static const NSTimeInterval stallSeconds = 5;
 - (void)evaluate {
     [_timer invalidate];
     _timer = nil;
-    NSTimeInterval oldest = DBL_MAX;
-    for (id item in _pending) {
-        NSNumber *start = [_pending objectForKey:item];
-        if (start && start.doubleValue < oldest) oldest = start.doubleValue;
-    }
-    if (oldest == DBL_MAX) { _checked = NO; return; }
     id service = _service;
-    if (_checked || !service) return;
-    NSTimeInterval remaining = oldest + stallSeconds - NSProcessInfo.processInfo.systemUptime;
-    if (remaining > 0) {
+    if (!service) return;
+    NSTimeInterval now = NSProcessInfo.processInfo.systemUptime, next = DBL_MAX;
+    BOOL foreground = active(), nudge = NO;
+    for (id item in _pending) {
+        WMFPending *state = [_pending objectForKey:item];
+        if (!state || state->nudges >= NudgeCount) continue;
+        if (state->due <= now) {
+            // Overdue in the background: wait for didBecomeActive.
+            if (!foreground) continue;
+            nudge = YES;
+            if (++state->nudges >= NudgeCount) continue;
+            state->due = now + nudgeGaps[state->nudges];
+        }
+        if (state->due < next) next = state->due;
+    }
+    if (next != DBL_MAX) {
         __weak WMFSendMonitor *weakSelf = self;
-        _timer = [NSTimer timerWithTimeInterval:remaining repeats:NO block:^(NSTimer *timer) {
+        _timer = [NSTimer timerWithTimeInterval:next - now repeats:NO block:^(NSTimer *timer) {
             [weakSelf evaluate];
         }];
         [[NSRunLoop mainRunLoop] addTimer:_timer forMode:NSRunLoopCommonModes];
-    } else if (active()) {
-        _checked = YES;
-        refresh(service);
     }
+    // One refresh covers every message that is due.
+    if (nudge) refresh(service);
 }
 - (void)update:(id)task queued:(BOOL)queued {
     if (queued) {
         if ([_pending objectForKey:task]) return;
-        if (![_pending keyEnumerator].nextObject) _checked = NO;
-        [_pending setObject:@(NSProcessInfo.processInfo.systemUptime) forKey:task];
+        WMFPending *state = [WMFPending new];
+        state->due = NSProcessInfo.processInfo.systemUptime + nudgeGaps[0];
+        [_pending setObject:state forKey:task];
     } else {
         [_pending removeObjectForKey:task];
     }
