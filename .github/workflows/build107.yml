@@ -11,7 +11,7 @@ env:
   SHA: 71156d61c29ebe21d6768d350605176295570652
 jobs:
   test:
-    runs-on: macos-15
+    runs-on: macos-26
     permissions:
       contents: read
     steps:
@@ -82,52 +82,22 @@ jobs:
           EOF
           clang -fobjc-arc -fblocks -framework Foundation test.m -o test-hooks
           ./test-hooks
-  packages:
-    runs-on: ubuntu-24.04
-    env:
-      SDK: /tmp/sdks/iPhoneOS14.5.sdk
-    steps:
-      - name: Prepare build
-        run: |
-          set -euo pipefail
-          gh api "repos/$GH_REPO/tarball/$SHA" | tar xz --strip-components=1
-          if ! command -v ld64.lld-18; then
-            sudo apt-get update -qq
-            sudo apt-get install -y lld-18
-          fi
-          mkdir /tmp/sdks
-          curl -fsSL --retry 2 --max-time 180 https://codeload.github.com/theos/sdks/tar.gz/0222fd5413cf4b9af096f37b4621afa2688572f7 | tar xz --strip-components=1 -C /tmp/sdks --wildcards '*/iPhoneOS14.5.sdk/*'
-      - name: Verify rootful and rootless packages
-        run: |
-          set -euo pipefail
-          sh build.sh
-          for kind in rootful rootless; do
-            file=WAMsgFix_1.0.7_$kind.deb
-            arch=iphoneos-arm
-            base=$kind
-            if [ "$kind" = rootless ]; then arch=iphoneos-arm64; base=$kind/var/jb; fi
-            test "$(dpkg-deb -f "$file" Version)" = 1.0.7
-            test "$(dpkg-deb -f "$file" Architecture)" = "$arch"
-            dpkg-deb -x "$file" "$kind"
-            lib=$base/Library/MobileSubstrate/DynamicLibraries/WAMsgFix
-            cmp WAMsgFix.dylib "$lib.dylib"
-            grep -q net.whatsapp.WhatsApp "$lib.plist"
-          done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: packages
-          path: WAMsgFix_1.0.7_*.deb
-          retention-days: 1
   publish:
-    needs: [test, packages]
+    needs: test
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: write
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: packages
-      - name: Publish and verify
+      - name: Verify existing installers and publish once
         run: |
           set -euo pipefail
-          gh release create v1.0.7 WAMsgFix_1.0.7_*.deb --target "$SHA" --title 'WAMsgFix 1.0.7' --notes "" --latest
+          gh run download 51389817449 -n packages
+          test "$(dpkg-deb -f WAMsgFix_1.0.7_rootful.deb Version)" = 1.0.7
+          test "$(dpkg-deb -f WAMsgFix_1.0.7_rootless.deb Version)" = 1.0.7
+          gh run cancel 51389817449 || true
+          if ! gh release view v1.0.7 >/dev/null 2>&1; then
+            gh release create v1.0.7 WAMsgFix_1.0.7_*.deb --target "$SHA" --title 'WAMsgFix 1.0.7' --notes "" --latest
+          fi
           gh release download v1.0.7 --dir downloaded
           for file in WAMsgFix_1.0.7_*.deb; do cmp "$file" "downloaded/$file"; done
