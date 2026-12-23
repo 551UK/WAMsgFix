@@ -11,7 +11,7 @@ env:
   SHA: 71156d61c29ebe21d6768d350605176295570652
 jobs:
   test:
-    runs-on: macos-26
+    runs-on: macos-15
     permissions:
       contents: read
     steps:
@@ -70,11 +70,12 @@ jobs:
               assert(checks==3 && bumps==3);
               [other failSendTask:b reason:1 e2eFailureReason:nil]; spin(2.25);
               assert(checks==3 && bumps==3 && calls==2);
-              spin(6); away(); back();
+              other=nil; spin(6); away(); back();
               assert(checks==4 && bumps==3);
               [s enqueueSendTask:a]; spin(5.3);
               assert(checks==5 && bumps==4 && calls==3);
-              away(); back(); assert(checks==6 && bumps==5);
+              away(); back(); assert(checks==5 && bumps==4);
+              spin(5.0); away(); back(); assert(checks==6 && bumps==5);
               [s completeSendTask:a sendSuccess:YES]; spin(2.25);
               assert(checks==6 && bumps==5 && calls==3);
               puts("Foreground and cooldown tests passed");
@@ -95,7 +96,7 @@ jobs:
           gh run download 51389817449 -n packages
           test "$(dpkg-deb -f WAMsgFix_1.0.7_rootful.deb Version)" = 1.0.7
           test "$(dpkg-deb -f WAMsgFix_1.0.7_rootless.deb Version)" = 1.0.7
-          gh run cancel 51389817449 || true
+          gh run cancel 51391779214 || true
           if ! gh release view v1.0.7 >/dev/null 2>&1; then
             gh release create v1.0.7 WAMsgFix_1.0.7_*.deb --target "$SHA" --title 'WAMsgFix 1.0.7' --notes "" --latest
           fi
