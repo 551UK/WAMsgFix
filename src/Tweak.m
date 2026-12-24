@@ -1,4 +1,4 @@
-// WAMsgFix 1.0.7 - ordinary messages stuck on one tick, WhatsApp Messenger 25.1.80
+// WAMsgFix 1.0.8 - ordinary messages stuck on one tick, WhatsApp Messenger 25.1.80
 //
 // WhatsApp attaches a reporting token to texts, photos, videos and voice notes.
 // AB property 8860 (rt_sender_reporting_token_version, default 1) sets its version.
@@ -19,9 +19,12 @@ static long integerForKey(id self,SEL _cmd,id key,long fallback) {
 // The optional send monitor runs only in Messenger. Never retain a task,
 // read a message body or enqueue another send. All state lives on the main queue.
 @protocol WMFService
-- (id)xmppConnection;
-- (void)checkConnection;
+- (void)connect;
 - (void)bumpAllSendQueues;
+- (BOOL)isConnected;
+- (BOOL)hasPendingSendTask;
+- (int)connectionId;
+- (void)disconnect;
 + (id)sharedApplication;
 - (NSInteger)applicationState;
 @end
@@ -29,6 +32,12 @@ static long integerForKey(id self,SEL _cmd,id key,long fallback) {
 static BOOL matches(Method method, const char *types) {
     const char *actual = method ? method_getTypeEncoding(method) : NULL;
     return actual && !strcmp(actual, types);
+}
+// The service keeps its connection in an ivar and has no getter for it.
+static id connectionOf(id service) {
+    Ivar ivar = class_getInstanceVariable(object_getClass(service), "_xmppConnection");
+    const char *type = ivar ? ivar_getTypeEncoding(ivar) : NULL;
+    return type && type[0] == '@' ? object_getIvar(service, ivar) : nil;
 }
 static BOOL active(void) {
     Class appClass = objc_getClass("UIApplication");
@@ -39,11 +48,10 @@ static BOOL active(void) {
 }
 static void refresh(id service, BOOL wakeQueue) {
     @try {
-        if (matches(class_getInstanceMethod(object_getClass(service), @selector(xmppConnection)), "@16@0:8")) {
-            id conn = [(id<WMFService>)service xmppConnection];
-            if (conn && matches(class_getInstanceMethod(object_getClass(conn), @selector(checkConnection)), "v16@0:8"))
-                [(id<WMFService>)conn checkConnection];
-        }
+        // As WhatsApp does on foregrounding: checks a live connection, reopens a closed one.
+        id conn = connectionOf(service);
+        if (conn && matches(class_getInstanceMethod(object_getClass(conn), @selector(connect)), "v16@0:8"))
+            [(id<WMFService>)conn connect];
     } @catch (NSException *exception) {}
     if (!wakeQueue) return;
     @try {
@@ -214,6 +222,98 @@ static void onFail(id obj, SEL cmd, id task, long reason, id detail) {
     fail(obj, cmd, task, reason, detail);
 }
 
+// WhatsApp 25.1.80 drops its connection whenever a sent message goes 20 seconds
+// without a server ack, then reconnects and sends it again. If acks are slow this
+// repeats and the clock never clears. Newer builds double the wait after each
+// timeout; do the same here (20, 40, 80, 160 s). Any ack resets it to 20 s.
+enum { AckTimeout = 20, MaxDoublings = 3 };
+@interface WMFAckWait : NSObject {
+    @public
+    BOOL armed;
+    int connection;
+    unsigned generation, timeouts;
+    unsigned long acks;
+}
+@end
+@implementation WMFAckWait
+@end
+
+// Main queue only.
+static WMFAckWait *ackWait(id service) {
+    static char key;
+    WMFAckWait *wait = objc_getAssociatedObject(service, &key);
+    if (!wait) {
+        wait = [WMFAckWait new];
+        objc_setAssociatedObject(service, &key, wait, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    return wait;
+}
+static void onMain(dispatch_block_t block) {
+    if (NSThread.isMainThread) block();
+    else dispatch_async(dispatch_get_main_queue(), block);
+}
+static void armAckTimeout(id service) {
+    id<WMFService> conn = connectionOf(service);
+    if (![conn isConnected] || ![(id<WMFService>)service hasPendingSendTask]) return;
+    WMFAckWait *wait = ackWait(service);
+    int connection = [conn connectionId];
+    // A timer left over from an earlier connection is replaced.
+    if (wait->armed && wait->connection == connection) return;
+    wait->armed = YES;
+    wait->connection = connection;
+    unsigned generation = ++wait->generation;
+    unsigned long acks = wait->acks;
+    int64_t delay = (int64_t)AckTimeout << MIN(wait->timeouts, (unsigned)MaxDoublings);
+    __weak id weakService = service;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, delay * (int64_t)NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        id owner = weakService;
+        if (!owner) return;
+        WMFAckWait *current = ackWait(owner);
+        if (current->generation != generation) return;
+        current->armed = NO;
+        id<WMFService> live = connectionOf(owner);
+        // Sending again after a reconnect arms a new timer.
+        if (![live isConnected]) return;
+        if (![(id<WMFService>)owner hasPendingSendTask]) {
+            current->timeouts = 0;
+            return;
+        }
+        if ([live connectionId] != connection || current->acks != acks) {
+            armAckTimeout(owner);
+            return;
+        }
+        if (current->timeouts < MaxDoublings) current->timeouts++;
+        [live disconnect];
+    });
+}
+static void (*startTimeout)(id,SEL);
+static void (*serverAck)(id,SEL,id,id,id,long);
+static void onStartTimeout(id obj, SEL cmd) {
+    id conn = connectionOf(obj);
+    Class cls = conn ? object_getClass(conn) : Nil;
+    // Anything unfamiliar keeps WhatsApp's own timer.
+    if (!cls || !matches(class_getInstanceMethod(cls, @selector(isConnected)), "B16@0:8") ||
+        !matches(class_getInstanceMethod(cls, @selector(connectionId)), "i16@0:8") ||
+        !matches(class_getInstanceMethod(cls, @selector(disconnect)), "v16@0:8")) {
+        startTimeout(obj, cmd);
+        return;
+    }
+    onMain(^{ armAckTimeout(obj); });
+}
+static void onServerAck(id obj, SEL cmd, id message, id device, id date, long error) {
+    onMain(^{
+        WMFAckWait *wait = ackWait(obj);
+        wait->acks++;
+        if (!wait->timeouts) return;
+        // Do not leave a lengthened timer running for the next message.
+        wait->timeouts = 0;
+        wait->armed = NO;
+        wait->generation++;
+    });
+    serverAck(obj, cmd, message, device, date, error);
+    onMain(^{ armAckTimeout(obj); });
+}
+
 // A missing method may appear later. Incompatible signatures are left untouched.
 static BOOL installToken(void) {
     Class cls = objc_getClass("WAABProperties");
@@ -248,14 +348,35 @@ static BOOL installMonitor(void) {
     for (int i=2; i>=0; i--) class_replaceMethod(cls, selectors[i], hooks[i], types[i]);
     return YES;
 }
-static void install(unsigned attempt, BOOL needToken, BOOL needMonitor) {
+static BOOL installAckTimeout(void) {
+    Class cls = objc_getClass("WAMessagingService");
+    if (!cls) return NO;
+    // Newer builds already lengthen the wait themselves.
+    Class props = objc_getClass("WAABProperties");
+    if (props && class_getInstanceMethod(props, sel_registerName("ios_message_ack_timeout_max_doublings"))) return YES;
+    SEL start = sel_registerName("startMessageTimeoutTimerIfNeeded");
+    SEL ack = sel_registerName("didReceiveServerAckForMessageID:deviceJID:onDate:serverErrorCode:");
+    Method startMethod = class_getInstanceMethod(cls, start), ackMethod = class_getInstanceMethod(cls, ack);
+    if (!startMethod || !ackMethod) return NO;
+    if (!matches(startMethod, "v16@0:8") || !matches(ackMethod, "v48@0:8@16@24@32q40") ||
+        !class_getInstanceVariable(cls, "_xmppConnection") ||
+        !matches(class_getInstanceMethod(cls, @selector(hasPendingSendTask)), "B16@0:8")) return YES;
+    if (method_getImplementation(startMethod) == (IMP)onStartTimeout) return YES;
+    startTimeout = (__typeof__(startTimeout))method_getImplementation(startMethod);
+    serverAck = (__typeof__(serverAck))method_getImplementation(ackMethod);
+    class_replaceMethod(cls, ack, (IMP)onServerAck, "v48@0:8@16@24@32q40");
+    class_replaceMethod(cls, start, (IMP)onStartTimeout, "v16@0:8");
+    return YES;
+}
+static void install(unsigned attempt, BOOL needToken, BOOL needMonitor, BOOL needAck) {
     if (needToken) needToken = !installToken();
     if (needMonitor) needMonitor = !installMonitor();
+    if (needAck) needAck = !installAckTimeout();
     // One bounded chain, starting immediately and backing off for late loaders.
     static const int delays[] = {100, 200, 400, 800, 1500, 4000, 8000};
-    if ((needToken || needMonitor) && attempt < sizeof(delays)/sizeof(delays[0])) {
+    if ((needToken || needMonitor || needAck) && attempt < sizeof(delays)/sizeof(delays[0])) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, delays[attempt]*NSEC_PER_MSEC),
-                       dispatch_get_main_queue(), ^{ install(attempt+1, needToken, needMonitor); });
+                       dispatch_get_main_queue(), ^{ install(attempt+1, needToken, needMonitor, needAck); });
     }
 }
 __attribute__((constructor)) static void start(void) {
@@ -271,6 +392,7 @@ __attribute__((constructor)) static void start(void) {
             @"net.whatsapp.WhatsApp.BroadcastUploadExtension"
         ];
         if (!bundle || ![supported containsObject:bundle]) return;
-        install(0, YES, [bundle isEqualToString:@"net.whatsapp.WhatsApp"]);
+        BOOL messenger = [bundle isEqualToString:@"net.whatsapp.WhatsApp"];
+        install(0, YES, messenger, messenger);
     }
 }
