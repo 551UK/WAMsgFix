@@ -224,9 +224,10 @@ static void onFail(id obj, SEL cmd, id task, long reason, id detail) {
 
 // WhatsApp 25.1.80 drops its connection whenever a sent message goes 20 seconds
 // without a server ack, then reconnects and sends it again. If acks are slow this
-// repeats and the clock never clears. Newer builds double the wait after each
-// timeout; do the same here (20, 40, 80, 160 s). Any ack resets it to 20 s.
-enum { AckTimeout = 20, MaxDoublings = 3 };
+// repeats and the clock never clears. Allow 40 seconds
+// after a timeout, no more, so a dead connection is still replaced quickly.
+// Any ack resets it to 20 s.
+enum { AckTimeout = 20, MaxDoublings = 1 };
 @interface WMFAckWait : NSObject {
     @public
     BOOL armed;
