@@ -14,4 +14,6 @@ The same fix runs in WhatsApp’s share extension when you send photos or files 
 
 A grey clock means the message is still waiting to send. While WhatsApp is open, WAMsgFix tracks each pending send separately and asks WhatsApp to check its connection and wake the send queue after roughly 5, 20, 60 and 180 seconds. Checks stop as soon as the task finishes or fails. The tweak never resends the message itself.
 
-After installing WAMsgFix, fully close and reopen WhatsApp. There’s nothing to configure. You’ll need to resend any messages already stuck on one tick.
+WAMsgFix also loads in WhatsApp Business (`net.whatsapp.WhatsAppSMB`) and its extensions. The delivery tests above were done in Messenger. If a Business build doesn’t have the same methods, the tweak leaves it alone.
+
+After installing WAMsgFix, fully close and reopen WhatsApp or WhatsApp Business. There’s nothing to configure. You’ll need to resend any messages already stuck on one tick.

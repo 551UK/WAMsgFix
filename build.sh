@@ -12,18 +12,18 @@ for v in rootful rootless; do
   d=$(mktemp -d); chmod 755 "$d"; t="$d$p/Library/MobileSubstrate/DynamicLibraries"
   mkdir -p "$t" "$d/DEBIAN"
   install -m755 WAMsgFix.dylib "$t/"
-  echo '{ Filter = { Bundles = ( "net.whatsapp.WhatsApp", "net.whatsapp.WhatsApp.ServiceExtension", "net.whatsapp.WhatsApp.NotificationExtension", "net.whatsapp.WhatsApp.Intents", "net.whatsapp.WhatsApp.ShareExtension", "net.whatsapp.WhatsApp.WidgetExtension", "net.whatsapp.WhatsApp.BroadcastUploadExtension" ); }; }' > "$t/WAMsgFix.plist"
+  echo '{ Filter = { Bundles = ( "net.whatsapp.WhatsApp", "net.whatsapp.WhatsApp.ServiceExtension", "net.whatsapp.WhatsApp.NotificationExtension", "net.whatsapp.WhatsApp.Intents", "net.whatsapp.WhatsApp.ShareExtension", "net.whatsapp.WhatsApp.WidgetExtension", "net.whatsapp.WhatsApp.BroadcastUploadExtension", "net.whatsapp.WhatsAppSMB", "net.whatsapp.WhatsAppSMB.ServiceExtension", "net.whatsapp.WhatsAppSMB.NotificationExtension", "net.whatsapp.WhatsAppSMB.Intents", "net.whatsapp.WhatsAppSMB.ShareExtension", "net.whatsapp.WhatsAppSMB.WidgetExtension", "net.whatsapp.WhatsAppSMB.BroadcastUploadExtension" ); }; }' > "$t/WAMsgFix.plist"
   cat > "$d/DEBIAN/control" <<END
 Package: uk.551.wamsgfix
 Name: WAMsgFix
-Version: 1.0.8
+Version: 1.0.9
 Architecture: $a
 Maintainer: 551.UK
 Section: Tweaks
 Depends: mobilesubstrate, $fw
 Conflicts: uk.551.watextcompat, uk.551.wareporttoken, uk.551.watokenfix
-Description: Fixes ordinary messages stuck on one tick in WhatsApp Messenger 25.1.80 by sending a current reporting token version.
+Description: Fixes ordinary messages stuck on one tick in WhatsApp Messenger 25.1.80 and WhatsApp Business by sending a current reporting token version.
 END
-  dpkg-deb -Zxz --root-owner-group --build "$d" "WAMsgFix_1.0.8_$v.deb" >/dev/null
+  dpkg-deb -Zxz --root-owner-group --build "$d" "WAMsgFix_1.0.9_$v.deb" >/dev/null
   rm -rf "$d"
 done

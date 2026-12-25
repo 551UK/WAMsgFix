@@ -1,4 +1,5 @@
-// WAMsgFix 1.0.8 - ordinary messages stuck on one tick, WhatsApp Messenger 25.1.80
+// WAMsgFix 1.0.9 - ordinary messages stuck on one tick, WhatsApp Messenger 25.1.80
+// and WhatsApp Business builds with the same classes
 //
 // WhatsApp attaches a reporting token to texts, photos, videos and voice notes.
 // AB property 8860 (rt_sender_reporting_token_version, default 1) sets its version.
@@ -16,7 +17,7 @@ static long integerForKey(id self,SEL _cmd,id key,long fallback) {
     return value;
 }
 
-// The optional send monitor runs only in Messenger. Never retain a task,
+// The optional send monitor runs only in the main Messenger or Business app. Never retain a task,
 // read a message body or enqueue another send. All state lives on the main queue.
 @protocol WMFService
 - (void)connect;
@@ -383,17 +384,15 @@ static void install(unsigned attempt, BOOL needToken, BOOL needMonitor, BOOL nee
 __attribute__((constructor)) static void start(void) {
     @autoreleasepool {
         NSString *bundle = NSBundle.mainBundle.bundleIdentifier;
-        NSArray *supported = @[
-            @"net.whatsapp.WhatsApp",
-            @"net.whatsapp.WhatsApp.ServiceExtension",
-            @"net.whatsapp.WhatsApp.NotificationExtension",
-            @"net.whatsapp.WhatsApp.Intents",
-            @"net.whatsapp.WhatsApp.ShareExtension",
-            @"net.whatsapp.WhatsApp.WidgetExtension",
-            @"net.whatsapp.WhatsApp.BroadcastUploadExtension"
-        ];
-        if (!bundle || ![supported containsObject:bundle]) return;
-        BOOL messenger = [bundle isEqualToString:@"net.whatsapp.WhatsApp"];
-        install(0, YES, messenger, messenger);
+        if (!bundle) return;
+        NSArray *apps = @[@"net.whatsapp.WhatsApp", @"net.whatsapp.WhatsAppSMB"];
+        NSArray *extensions = @[@"ServiceExtension", @"NotificationExtension", @"Intents",
+                                @"ShareExtension", @"WidgetExtension", @"BroadcastUploadExtension"];
+        BOOL mainApp = [apps containsObject:bundle], supported = mainApp;
+        for (NSString *app in apps)
+            for (NSString *extension in extensions)
+                if ([bundle isEqualToString:[NSString stringWithFormat:@"%@.%@", app, extension]]) supported = YES;
+        if (!supported) return;
+        install(0, YES, mainApp, mainApp);
     }
 }
