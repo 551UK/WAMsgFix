@@ -18,23 +18,11 @@ A grey clock means the message hasn't left your phone yet. While WhatsApp is ope
 
 WhatsApp 25.1.80 also drops the connection if the server takes longer than 20 seconds to reply, then reconnects and starts again. On a slow connection that can go round in circles, so after a timeout the tweak gives it 40 seconds.
 
-## Notifications
+## Push Notifications
 
 When WhatsApp is closed, a separate process called `ServiceExtension` fetches your messages. Two things were breaking it:
 
 - **Memory.** iOS gives it about 24 MB and it was using 21 MB before it even connected, so iOS killed it. The tweak hooks `memorystatus_control` in `runningboardd` and raises the limit to 40 MB. This comes from my [WAJetsam](https://github.com/551UK/WAJetsam-ServiceExtensionFix) tweak and needs iOS 13 or newer, as `runningboardd` doesn't exist before that.
-- **Version.** It logs in separately from the app and was still reporting the old version. The tweak makes it report WhatsApp 2.26.49.75 on iOS 27.3.1. The main app isn't changed.
+- **Version.** It logs in separately from the app and was still reporting the old version. The tweak makes it report WhatsApp 2.26.49.75 on iOS 27.3.1. The main app isn't changed. If this is not done.... Whatsapp will not push notifications.
 
-## Installing
 
-1. Install the deb for your jailbreak.
-2. Userspace reboot, or the memory limit won't change.
-3. If you use Choicy, allow WAMsgFix in WhatsApp's `ServiceExtension`.
-
-Messages already stuck on one tick need sending again.
-
-You don't need FixWANotifs or WAJetsam with this. WASendFix gets removed when you install it.
-
-## Credits
-
-Mhster_Nice, whose WASendFix gave me the idea of reporting a newer version.
