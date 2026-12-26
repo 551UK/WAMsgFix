@@ -1,4 +1,4 @@
-// WAMsgFix 1.0.9 - ordinary messages stuck on one tick, WhatsApp Messenger 25.1.80
+// WAMsgFix 1.1.0 - ordinary messages stuck on one tick, WhatsApp Messenger 25.1.80
 // and WhatsApp Business builds with the same classes
 //
 // WhatsApp attaches a reporting token to texts, photos, videos and voice notes.
@@ -8,6 +8,12 @@
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
 #import <float.h>
+
+// Version.m
+void WMFPrepareVersion(void);
+BOOL WMFInstallVersion(void);
+// Status.m
+void WMFStartStatus(BOOL mainApp);
 
 enum { MinimumVersion=2 };
 static long (*original)(id,SEL,id,long);
@@ -370,15 +376,16 @@ static BOOL installAckTimeout(void) {
     class_replaceMethod(cls, start, (IMP)onStartTimeout, "v16@0:8");
     return YES;
 }
-static void install(unsigned attempt, BOOL needToken, BOOL needMonitor, BOOL needAck) {
+static void install(unsigned attempt, BOOL needToken, BOOL needMonitor, BOOL needAck, BOOL needVersion) {
     if (needToken) needToken = !installToken();
     if (needMonitor) needMonitor = !installMonitor();
     if (needAck) needAck = !installAckTimeout();
+    if (needVersion) needVersion = !WMFInstallVersion();
     // One bounded chain, starting immediately and backing off for late loaders.
     static const int delays[] = {100, 200, 400, 800, 1500, 4000, 8000};
-    if ((needToken || needMonitor || needAck) && attempt < sizeof(delays)/sizeof(delays[0])) {
+    if ((needToken || needMonitor || needAck || needVersion) && attempt < sizeof(delays)/sizeof(delays[0])) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, delays[attempt]*NSEC_PER_MSEC),
-                       dispatch_get_main_queue(), ^{ install(attempt+1, needToken, needMonitor, needAck); });
+                       dispatch_get_main_queue(), ^{ install(attempt+1, needToken, needMonitor, needAck, needVersion); });
     }
 }
 __attribute__((constructor)) static void start(void) {
@@ -393,6 +400,10 @@ __attribute__((constructor)) static void start(void) {
             for (NSString *extension in extensions)
                 if ([bundle isEqualToString:[NSString stringWithFormat:@"%@.%@", app, extension]]) supported = YES;
         if (!supported) return;
-        install(0, YES, mainApp, mainApp);
+        // ServiceExtension receives pushes while the app is closed, on its own connection.
+        BOOL connects = mainApp || [bundle hasSuffix:@".ServiceExtension"];
+        if (connects) WMFPrepareVersion();
+        install(0, YES, mainApp, mainApp, connects);
+        if (connects) WMFStartStatus(mainApp);
     }
 }
