@@ -24,6 +24,9 @@ for v in rootful rootless; do
   echo '{ Filter = { Executables = ( "runningboardd" ); }; }' > "$t/WAMsgFixMemory.plist"
   install -m755 postinst "$d/DEBIAN/postinst"
   echo '{ Filter = { Bundles = ( "net.whatsapp.WhatsApp", "net.whatsapp.WhatsApp.ServiceExtension", "net.whatsapp.WhatsApp.NotificationExtension", "net.whatsapp.WhatsApp.Intents", "net.whatsapp.WhatsApp.ShareExtension", "net.whatsapp.WhatsApp.WidgetExtension", "net.whatsapp.WhatsApp.BroadcastUploadExtension", "net.whatsapp.WhatsAppSMB", "net.whatsapp.WhatsAppSMB.ServiceExtension", "net.whatsapp.WhatsAppSMB.NotificationExtension", "net.whatsapp.WhatsAppSMB.Intents", "net.whatsapp.WhatsAppSMB.ShareExtension", "net.whatsapp.WhatsAppSMB.WidgetExtension", "net.whatsapp.WhatsAppSMB.BroadcastUploadExtension" ); }; }' > "$t/WAMsgFix.plist"
+  # Sileo ignores the usual " ." blank lines, so separate paragraphs with two
+  # Unicode line separators (U+2028) and keep the text on one control line.
+  P=$(printf '\342\200\250\342\200\250')
   cat > "$d/DEBIAN/control" <<END
 Package: uk.551.wamsgfix
 Name: WAMsgFix
@@ -35,17 +38,7 @@ Depends: mobilesubstrate, $fw
 Conflicts: uk.551.watextcompat, uk.551.wareporttoken, uk.551.watokenfix, com.mhsternice.wasendfix
 Replaces: com.mhsternice.wasendfix
 Description: Fixes WhatsApp messages stuck on one tick and push notifications
- Fixes messages you send getting stuck on one tick and never being delivered.
- .
- Also fixes push notifications, so messages come through when WhatsApp is closed. It does this in two ways:
- .
- 1. Gives WhatsApp's notification process more memory, so iOS stops closing it before it can get your message.
- .
- 2. Makes that process report an up to date WhatsApp version when it connects.
- .
- You need to do a userspace reboot after installing. If you use Choicy, allow WAMsgFix in WhatsApp's ServiceExtension.
- .
- Works with WhatsApp and WhatsApp Business. Replaces WASendFix.
+ $PFixes messages you send getting stuck on one tick and never being delivered.$PAlso fixes push notifications, so messages come through when WhatsApp is closed. It does this in two ways:$P1. Gives WhatsApp's notification process more memory, so iOS stops closing it before it can get your message.$P2. Makes that process report an up to date WhatsApp version when it connects.$PYou need to do a userspace reboot after installing. If you use Choicy, allow WAMsgFix in WhatsApp's ServiceExtension.$PWorks with WhatsApp and WhatsApp Business. Replaces WASendFix.
 END
   dpkg-deb -Zxz --root-owner-group --build "$d" "WAMsgFix_2.0_$v.deb" >/dev/null
   rm -rf "$d"
