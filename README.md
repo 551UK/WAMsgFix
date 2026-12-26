@@ -16,4 +16,19 @@ A grey clock means the message is still waiting to send. While WhatsApp is open,
 
 WAMsgFix also loads in WhatsApp Business (`net.whatsapp.WhatsAppSMB`) and its extensions. The delivery tests above were done in Messenger. If a Business build doesn’t have the same methods, the tweak leaves it alone.
 
-After installing WAMsgFix, fully close and reopen WhatsApp or WhatsApp Business. There’s nothing to configure. You’ll need to resend any messages already stuck on one tick.
+## Notifications
+
+When WhatsApp is closed, messages are fetched by a separate process, `ServiceExtension`. On WhatsApp 25.1.80 it was failing for two reasons:
+
+- **Memory.** iOS allows it about 24 MB, and it used 21 MB before it had even connected, so iOS closed it. WAMsgFix raises the limit to 40 MB. This is the memory part of my [WAJetsam](https://github.com/551UK/WAJetsam-ServiceExtensionFix) tweak. It needs iOS 13 or newer.
+- **Version.** It logs in to WhatsApp separately from the app, and still reported the old version. WAMsgFix makes it report WhatsApp 2.26.49.75 and iOS 27.3.1. The main app is left alone.
+
+I tested this on a rootless iPhone running iOS 16.3.1. The rootful version of the memory fix hasn’t been tested on a phone yet.
+
+You don’t need FixWANotifs or WAJetsam as well, because the memory fix is built in. WASendFix is removed when you install WAMsgFix. The idea of reporting a newer version came from WASendFix by Mhster_Nice.
+
+## Installing
+
+Do a userspace reboot after installing, or the memory limit won’t change. If you use Choicy, allow WAMsgFix in WhatsApp’s `ServiceExtension`.
+
+After installing WAMsgFix, fully close and reopen WhatsApp or WhatsApp Business. You’ll need to resend any messages already stuck on one tick.
