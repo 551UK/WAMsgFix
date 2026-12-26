@@ -1,33 +1,40 @@
 # WAMsgFix
 
-WAMsgFix fixes the issue where outgoing messages on older builds of WhatsApp Messenger stay on one grey tick and never reach the other person. It works on both rootful and rootless jailbreaks.
+Fixes older versions of WhatsApp where messages get stuck on one tick or a grey clock, and notifications don't come through when the app is closed. Works with WhatsApp and WhatsApp Business, rootful and rootless.
 
-I traced the problem to the reporting token WhatsApp attaches to outgoing messages. WhatsApp can set the token version remotely through `rt_sender_reporting_token_version` (key `8860`). The older build I tested defaults to version 1 when it doesn’t receive a value.
+## One tick
 
-I sent four texts to the same chat, changing only that setting and checking the receiving phone each time. **Version 1 stayed on one tick. Versions 2 and 3 both arrived, as did the text sent without a token.**
+WhatsApp attaches a reporting token to the messages you send. The version of that token is set by `rt_sender_reporting_token_version` (key `8860`), and older builds default to version 1.
 
-In a newer WhatsApp build, I found that `shouldValidateReportTokenWithMessageType:version:` takes the token version into account alongside the message type. I also found two flags, `drop_invalid_reporting_token` and `drop_missing_reporting_token`. I couldn’t confirm whether WhatsApp had enabled either one, but the tests showed I could restore delivery and keep the token in place.
+I sent the same chat four texts and only changed that value each time. Version 1 stayed on one tick. Versions 2 and 3 went through, and so did a text with no token at all.
 
-WAMsgFix hooks `integerForKey:defaultValue:` on `WAABProperties`. It only changes the result for key `8860` when the value is below 2. I chose 2 because it was the lowest token version that worked in my tests. If WhatsApp supplies a higher value, the tweak leaves it alone.
+The tweak hooks `integerForKey:defaultValue:` on `WAABProperties` and returns 2 for key `8860` if the value is lower than that. If WhatsApp sets something higher it's left alone. It's hooked in the share extension too, so sharing from other apps works.
 
-The same fix runs in WhatsApp’s share extension when you send photos or files from another app. It leaves message content and delivery receipts untouched.
+Newer WhatsApp builds check the token version in `shouldValidateReportTokenWithMessageType:version:`, and there are two flags called `drop_invalid_reporting_token` and `drop_missing_reporting_token`. That's why I kept the token and raised the version instead of removing it.
 
-A grey clock means the message is still waiting to send. While WhatsApp is open, WAMsgFix tracks each pending send separately and asks WhatsApp to check its connection and wake the send queue after roughly 5, 20, 60 and 180 seconds. Checks stop as soon as the task finishes or fails. The tweak never resends the message itself.
+## Grey clock
 
-WAMsgFix also loads in WhatsApp Business (`net.whatsapp.WhatsAppSMB`) and its extensions. The delivery tests above were done in Messenger. If a Business build doesn’t have the same methods, the tweak leaves it alone.
+A grey clock means the message hasn't left your phone yet. While WhatsApp is open, the tweak gets it to check the connection and wake the send queue 5, 20, 60 and 180 seconds after you hit send. It stops once the message goes, and it never sends anything twice.
+
+WhatsApp 25.1.80 also drops the connection if the server takes longer than 20 seconds to reply, then reconnects and starts again. On a slow connection that can go round in circles, so after a timeout the tweak gives it 40 seconds.
 
 ## Notifications
 
-When WhatsApp is closed, messages are fetched by a separate process, `ServiceExtension`. On WhatsApp 25.1.80 it was failing for two reasons:
+When WhatsApp is closed, a separate process called `ServiceExtension` fetches your messages. Two things were breaking it:
 
-- **Memory.** iOS allows it about 24 MB, and it used 21 MB before it had even connected, so iOS closed it. WAMsgFix raises the limit to 40 MB. This is the memory part of my [WAJetsam](https://github.com/551UK/WAJetsam-ServiceExtensionFix) tweak. It needs iOS 13 or newer.
-- **Version.** It logs in to WhatsApp separately from the app, and still reported the old version. WAMsgFix makes it report WhatsApp 2.26.49.75 and iOS 27.3.1. The main app is left alone.
-
-
-You don’t need FixWANotifs or WAJetsam as well, because the memory fix is built in. WASendFix is removed when you install WAMsgFix. The idea of reporting a newer version came from WASendFix by Mhster_Nice.
+- **Memory.** iOS gives it about 24 MB and it was using 21 MB before it even connected, so iOS killed it. The tweak hooks `memorystatus_control` in `runningboardd` and raises the limit to 40 MB. This comes from my [WAJetsam](https://github.com/551UK/WAJetsam-ServiceExtensionFix) tweak and needs iOS 13 or newer, as `runningboardd` doesn't exist before that.
+- **Version.** It logs in separately from the app and was still reporting the old version. The tweak makes it report WhatsApp 2.26.49.75 on iOS 27.3.1. The main app isn't changed.
 
 ## Installing
 
-Do a userspace reboot after installing, or the memory limit won’t change. If you use Choicy, allow WAMsgFix in WhatsApp’s `ServiceExtension`.
+1. Install the deb for your jailbreak.
+2. Userspace reboot, or the memory limit won't change.
+3. If you use Choicy, allow WAMsgFix in WhatsApp's `ServiceExtension`.
 
-After installing WAMsgFix, fully close and reopen WhatsApp or WhatsApp Business. You’ll need to resend any messages already stuck on one tick.
+Messages already stuck on one tick need sending again.
+
+You don't need FixWANotifs or WAJetsam with this. WASendFix gets removed when you install it.
+
+## Credits
+
+Mhster_Nice, whose WASendFix gave me the idea of reporting a newer version.
