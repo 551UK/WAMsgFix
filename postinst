@@ -1,8 +1,0 @@
-#!/bin/sh
-# Stop WhatsApp's notification extension so the next push starts it with this version loaded.
-ps ax -o pid= -o command= 2>/dev/null | while read -r pid command; do
-  case "$command" in
-    */WhatsApp*.app/PlugIns/ServiceExtension.appex/ServiceExtension*) kill -9 "$pid" 2>/dev/null ;;
-  esac
-done
-exit 0
