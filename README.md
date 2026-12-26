@@ -23,7 +23,6 @@ When WhatsApp is closed, messages are fetched by a separate process, `ServiceExt
 - **Memory.** iOS allows it about 24 MB, and it used 21 MB before it had even connected, so iOS closed it. WAMsgFix raises the limit to 40 MB. This is the memory part of my [WAJetsam](https://github.com/551UK/WAJetsam-ServiceExtensionFix) tweak. It needs iOS 13 or newer.
 - **Version.** It logs in to WhatsApp separately from the app, and still reported the old version. WAMsgFix makes it report WhatsApp 2.26.49.75 and iOS 27.3.1. The main app is left alone.
 
-I tested this on a rootless iPhone running iOS 16.3.1. The rootful version of the memory fix hasn’t been tested on a phone yet.
 
 You don’t need FixWANotifs or WAJetsam as well, because the memory fix is built in. WASendFix is removed when you install WAMsgFix. The idea of reporting a newer version came from WASendFix by Mhster_Nice.
 
