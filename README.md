@@ -23,6 +23,6 @@ WhatsApp 25.1.80 also drops the connection if the server takes longer than 20 se
 When WhatsApp is closed, a separate process called `ServiceExtension` fetches your messages. Two things were breaking it:
 
 - **Memory.** iOS gives it about 24 MB and it was using 21 MB before it even connected, so iOS killed it. The tweak hooks `memorystatus_control` in `runningboardd` and raises the limit to 40 MB. This comes from my [WAJetsam](https://github.com/551UK/WAJetsam-ServiceExtensionFix) tweak and needs iOS 13 or newer, as `runningboardd` doesn't exist before that.
-- **Version.** It logs in separately from the app and was still reporting the old version. The tweak makes it report WhatsApp 2.26.49.75 on iOS 27.3.1. The main app isn't changed. If this is not done.... Whatsapp will not push notifications.
+- **Version.** It logs in separately from the app and was still reporting the old version. The tweak makes it report WhatsApp 2.26.49.75 on iOS 27.3.1. The main app isn't changed. If this is not done.... Whatsapp will not push notifications. Setting it at 2.99.99.99 was casusing issues for some reason. 
 
 
