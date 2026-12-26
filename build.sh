@@ -37,8 +37,8 @@ Section: Tweaks
 Depends: mobilesubstrate, $fw
 Conflicts: uk.551.watextcompat, uk.551.wareporttoken, uk.551.watokenfix, com.mhsternice.wasendfix
 Replaces: com.mhsternice.wasendfix
-Description: Fixes WhatsApp messages stuck on one tick and push notifications
- $PFixes messages you send getting stuck on one tick and never being delivered.$PAlso fixes push notifications, so messages come through when WhatsApp is closed. It does this in two ways:$P1. Gives WhatsApp's notification process more memory, so iOS stops closing it before it can get your message.$P2. Makes that process report an up to date WhatsApp version when it connects.$PYou need to do a userspace reboot after installing. If you use Choicy, allow WAMsgFix in WhatsApp's ServiceExtension.$PWorks with WhatsApp and WhatsApp Business. Replaces WASendFix.
+Description: Fixes WhatsApp messages stuck on one tick or a grey clock, and push notifications
+ ${P}WAMsgFix gets sending and notifications working again on older versions of WhatsApp.${P}One tick: messages you send no longer get stuck on one tick. This covers texts, photos, videos and voice notes, and things you share from other apps.${P}Grey clock: if a message is stuck on the clock, it gets WhatsApp to check its connection and try the queue again. It also gives slow connections longer to reply, so WhatsApp doesn't keep dropping the connection and starting over.${P}Push notifications: messages come through when WhatsApp is closed. This is fixed in two ways:${P}1. WhatsApp's notification process gets more memory, so iOS doesn't close it before it gets your message.${P}2. That process reports a newer WhatsApp version when it connects.${P}Do a userspace reboot after installing. If you use Choicy, allow WAMsgFix in WhatsApp's ServiceExtension.${P}Tested on WhatsApp 25.1.80. Also loads in WhatsApp Business. Replaces WASendFix.
 END
   dpkg-deb -Zxz --root-owner-group --build "$d" "WAMsgFix_2.0_$v.deb" >/dev/null
   rm -rf "$d"
