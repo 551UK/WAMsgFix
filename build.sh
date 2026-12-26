@@ -34,12 +34,16 @@ Section: Tweaks
 Depends: mobilesubstrate, $fw
 Conflicts: uk.551.watextcompat, uk.551.wareporttoken, uk.551.watokenfix, com.mhsternice.wasendfix
 Replaces: com.mhsternice.wasendfix
-Description: Fixes one tick, grey clock and notifications on old WhatsApp versions
- Messages stuck on one tick now get delivered.
+Description: Fixes WhatsApp messages stuck on one tick and push notifications
+ Fixes messages you send getting stuck on one tick and never being delivered.
  .
- Messages and notifications come through when WhatsApp is closed.
+ Also fixes push notifications, so messages come through when WhatsApp is closed. It does this in two ways:
  .
- Userspace reboot after installing. If you use Choicy, allow WAMsgFix in WhatsApp's ServiceExtension.
+ 1. Gives WhatsApp's notification process more memory, so iOS stops closing it before it can get your message.
+ .
+ 2. Makes that process report an up to date WhatsApp version when it connects.
+ .
+ You need to do a userspace reboot after installing. If you use Choicy, allow WAMsgFix in WhatsApp's ServiceExtension.
  .
  Works with WhatsApp and WhatsApp Business. Replaces WASendFix.
 END
