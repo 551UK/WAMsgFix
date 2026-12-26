@@ -7,7 +7,6 @@
 #include <dlfcn.h>
 
 #include <errno.h>
-#include "LibProcCompat.h"
 #include <mach-o/dyld.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -28,6 +27,7 @@ typedef struct memorystatus_memlimit_properties {
     uint32_t memlimit_inactive_attr;
 } memorystatus_memlimit_properties_t;
 
+extern int proc_pidpath(int pid, void *buffer, uint32_t buffersize);
 extern int memorystatus_control(uint32_t command,
                                 int32_t pid,
                                 uint32_t flags,

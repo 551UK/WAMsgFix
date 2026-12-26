@@ -18,8 +18,8 @@
 
 // Raise these when WhatsApp stops accepting them. They must be real releases, and the
 // iOS version and build must belong together.
-static struct { BOOL reportApp, reportSystem; NSString *app, *system, *build; } settings;
 static NSString *const ReportedApp = @"2.26.49.75", *const ReportedSystem = @"27.3.1", *const ReportedBuild = @"24C101";
+static BOOL reportApp, reportSystem;
 static WMFVersion installed, target;
 static NSString *systemShort, *systemFull, *systemBuild;
 static NSString *(*foreignVersion)(void);     // another tweak's WABuildVersion
@@ -59,13 +59,13 @@ static NSString *reportedAgent(void) {
         if (slash.location == NSNotFound) continue;
         NSString *name = [words[i] substringToIndex:NSMaxRange(slash)], *value = [words[i] substringFromIndex:NSMaxRange(slash)];
         WMFVersion seen;
-        if (i == 0 && settings.reportApp && parseVersion(value.UTF8String, &seen) == (int)value.length &&
+        if (i == 0 && reportApp && parseVersion(value.UTF8String, &seen) == (int)value.length &&
             !compareVersions(&seen, &installed) && reporting()) {
             char text[32];
             formatVersion(text, sizeof text, &target, seen.prefixed);
             words[i] = [name stringByAppendingString:[NSString stringWithUTF8String:text]];
-        } else if (settings.reportSystem && [name isEqualToString:@"iOS/"] && isRealSystem(value)) {
-            words[i] = [name stringByAppendingString:settings.system];
+        } else if (reportSystem && [name isEqualToString:@"iOS/"] && isRealSystem(value)) {
+            words[i] = [name stringByAppendingString:ReportedSystem];
         }
     }
     return [words componentsJoinedByString:@" "];
@@ -124,9 +124,9 @@ static BOOL installPayload(void) {
 // The iOS version and build number sent with it.
 static NSString *(*getSystem)(id, SEL), *(*getBuild)(id, SEL);
 static void (*setSystem)(id, SEL, NSString *), (*setBuild)(id, SEL, NSString *);
-static NSString *system_(NSString *value) { return isRealSystem(value) ? settings.system : value; }
+static NSString *system_(NSString *value) { return isRealSystem(value) ? ReportedSystem : value; }
 static NSString *build_(NSString *value) {
-    return [value isKindOfClass:NSString.class] && [value isEqualToString:systemBuild] ? settings.build : value;
+    return [value isKindOfClass:NSString.class] && [value isEqualToString:systemBuild] ? ReportedBuild : value;
 }
 static NSString *onGetSystem(id obj, SEL cmd) { return system_(getSystem(obj, cmd)); }
 static NSString *onGetBuild(id obj, SEL cmd) { return build_(getBuild(obj, cmd)); }
@@ -233,7 +233,7 @@ static void patchImage(const struct mach_header *image, intptr_t slide) {
     }
 }
 
-static BOOL wantApp, wantSystem;
+static BOOL wantApp, wantSystem;      // hooks still to be installed
 static void prepareSystem(void) {
     NSOperatingSystemVersion v = NSProcessInfo.processInfo.operatingSystemVersion;
     systemShort = [NSString stringWithFormat:@"%ld.%ld", (long)v.majorVersion, (long)v.minorVersion];
@@ -244,20 +244,16 @@ static void prepareSystem(void) {
     size_t size = sizeof build - 1;
     if (!sysctlbyname("kern.osversion", build, &size, NULL, 0)) systemBuild = [NSString stringWithUTF8String:build];
     // Never report an older iOS than the phone has.
-    wantSystem = systemBuild.length && [systemFull compare:settings.system options:NSNumericSearch] == NSOrderedAscending;
+    reportSystem = systemBuild.length && [systemFull compare:ReportedSystem options:NSNumericSearch] == NSOrderedAscending;
 }
 void WMFPrepareVersion(void) {
-    settings.reportApp = settings.reportSystem = YES;
-    settings.app = ReportedApp;
-    settings.system = ReportedSystem;
-    settings.build = ReportedBuild;
     NSString *own = NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"];
-    parseVersion(settings.app.UTF8String, &target);
-    wantApp = settings.reportApp && [own isKindOfClass:NSString.class] &&
-              parseVersion(own.UTF8String, &installed) == (int)own.length && compareVersions(&installed, &target) < 0;
-    if (settings.reportSystem) prepareSystem();
-    settings.reportApp = wantApp;
-    settings.reportSystem = wantSystem;
+    parseVersion(ReportedApp.UTF8String, &target);
+    reportApp = [own isKindOfClass:NSString.class] &&
+                parseVersion(own.UTF8String, &installed) == (int)own.length && compareVersions(&installed, &target) < 0;
+    prepareSystem();
+    wantApp = reportApp;
+    wantSystem = reportSystem;
     if (!wantApp && !wantSystem) return;
     // ".../WhatsApp.app/", also from inside PlugIns, to cover everything WhatsApp ships.
     uint32_t size = sizeof appPath;
