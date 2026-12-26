@@ -38,7 +38,7 @@ Depends: mobilesubstrate, $fw
 Conflicts: uk.551.watextcompat, uk.551.wareporttoken, uk.551.watokenfix, com.mhsternice.wasendfix
 Replaces: com.mhsternice.wasendfix
 Description: fixes one tick, grey clock and notifications on older whatsapp
- ${P}fixes messages stuck on one tick, helps with the grey clock, and gets notifications working when whatsapp is closed.${P}userspace reboot after installing. if you use choicy, allow it in whatsapp's serviceextension.${P}tested on whatsapp 25.1.80. replaces wasendfix.
+ ${P}fixes messages stuck on one tick, helps with the grey clock, and gets notifications working when whatsapp is closed.${P}userspace reboot after installing. if you use choicy, allow it in whatsapp's serviceextension.${P}tested on whatsapp 25.1.80. replaces wasendfix, which can cause other issues.
 END
   dpkg-deb -Zxz --root-owner-group --build "$d" "WAMsgFix_2.0_$v.deb" >/dev/null
   rm -rf "$d"
